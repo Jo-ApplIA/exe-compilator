@@ -100,13 +100,35 @@ def test_build_exe_streams_zip_and_embeds_entry(tmp_path, monkeypatch):
     assert result == output
     data = output.read_bytes()
     assert data.startswith(b"MZ-TEST")
-    assert compiler.MARKER in data
-    position = data.rfind(compiler.MARKER) + len(compiler.MARKER)
+    footer_position = len(data) - len(compiler.FOOTER) - 8
+    assert data[footer_position:footer_position + len(compiler.FOOTER)] == compiler.FOOTER
+    payload_length = int.from_bytes(data[-8:], "little")
+    payload_start = footer_position - payload_length
+    assert data[payload_start:payload_start + len(compiler.MARKER)] == compiler.MARKER
+    position = payload_start + len(compiler.MARKER)
     entry_length = int.from_bytes(data[position:position + 4], "little")
     entry = data[position + 4:position + 4 + entry_length]
     assert entry == b"folder/app.exe"
-    assert data[position + 4 + entry_length:].startswith(b"PK")
+    assert data[position + 4 + entry_length:footer_position].startswith(b"PK")
 
+
+def test_footer_finds_payload_when_zip_contains_marker(tmp_path, monkeypatch):
+    template = tmp_path / "launcher_template.exe"
+    template.write_bytes(b"MZ-TEST")
+    source = tmp_path / "marker.zip"
+    write_zip(source, {"app.exe": b"before" + compiler.MARKER + b"after"})
+    monkeypatch.setattr(compiler, "resource_path", lambda name: template)
+    output = tmp_path / "marker.exe"
+
+    compiler.build_exe(source, output, "app.exe")
+    data = output.read_bytes()
+    footer_position = len(data) - len(compiler.FOOTER) - 8
+    payload_length = int.from_bytes(data[-8:], "little")
+    payload_start = footer_position - payload_length
+
+    assert data.find(compiler.MARKER, payload_start + len(compiler.MARKER), footer_position) != -1
+    assert data[payload_start:payload_start + len(compiler.MARKER)] == compiler.MARKER
+    assert payload_start + payload_length == footer_position
 
 def test_build_exe_rejects_missing_entry(tmp_path, monkeypatch):
     template = tmp_path / "launcher_template.exe"
