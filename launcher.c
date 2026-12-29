@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 static const unsigned char PAYLOAD_MARKER[] = "\n--ZIP2EXE-PAYLOAD-V2--\n";
 static const size_t PAYLOAD_MARKER_LEN = sizeof(PAYLOAD_MARKER) - 1;
@@ -246,6 +247,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     }
 
     wchar_t temp_directory[MAX_PATH] = {0};
+    wchar_t runtime_directory[MAX_PATH] = {0};
+    wchar_t app_directory[MAX_PATH] = {0};
     wchar_t zip_path[MAX_PATH] = {0};
     wchar_t script_path[MAX_PATH] = {0};
     if (!create_temp_directory(temp_directory, ARRAYSIZE(temp_directory))) {
@@ -256,14 +259,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         return show_error(L"Impossible de creer un dossier temporaire.");
     }
 
-    if (_snwprintf_s(zip_path, ARRAYSIZE(zip_path), _TRUNCATE, L"%ls\\payload.zip", temp_directory) < 0 ||
-        _snwprintf_s(script_path, ARRAYSIZE(script_path), _TRUNCATE, L"%ls\\extract.ps1", temp_directory) < 0) {
+    if (_snwprintf_s(runtime_directory, ARRAYSIZE(runtime_directory), _TRUNCATE, L"%ls\\runtime", temp_directory) < 0 ||
+        _snwprintf_s(app_directory, ARRAYSIZE(app_directory), _TRUNCATE, L"%ls\\app", temp_directory) < 0 ||
+        !CreateDirectoryW(runtime_directory, NULL) || !CreateDirectoryW(app_directory, NULL) ||
+        _snwprintf_s(zip_path, ARRAYSIZE(zip_path), _TRUNCATE, L"%ls\\payload.zip", runtime_directory) < 0 ||
+        _snwprintf_s(script_path, ARRAYSIZE(script_path), _TRUNCATE, L"%ls\\extract.ps1", runtime_directory) < 0) {
         free(entry);
         UnmapViewOfFile(image);
         CloseHandle(image_mapping);
         CloseHandle(image_file);
         remove_tree(temp_directory);
-        return show_error(L"Chemin temporaire trop long.");
+        return show_error(L"Impossible de preparer les dossiers temporaires.");
     }
 
     HANDLE zip_handle = CreateFileW(zip_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
@@ -305,7 +311,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     wchar_t parameters[MAX_PATH * 4];
     if (_snwprintf_s(parameters, ARRAYSIZE(parameters), _TRUNCATE,
                      L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%ls\" -ArchivePath \"%ls\" -DestinationPath \"%ls\"",
-                     script_path, zip_path, temp_directory) < 0) {
+                     script_path, zip_path, app_directory) < 0) {
         free(entry);
         remove_tree(temp_directory);
         return show_error(L"Parametres d'extraction trop longs.");
@@ -357,7 +363,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     launch.fMask = SEE_MASK_NOCLOSEPROCESS;
     launch.lpVerb = L"open";
     launch.lpFile = target;
-    launch.lpDirectory = temp_directory;
+    launch.lpDirectory = app_directory;
     launch.nShow = SW_SHOWNORMAL;
 
     if (!ShellExecuteExW(&launch)) {
