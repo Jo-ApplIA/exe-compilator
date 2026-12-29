@@ -1,12 +1,21 @@
 import json
 import zipfile
+import pytest
 import compiler
 
 def test_guess_entry_prefers_exe():
     assert compiler.guess_entry(["readme.txt", "site.html", "MonApp.exe"]) == "MonApp.exe"
 
-def test_guess_entry_falls_back_to_first_file():
-    assert compiler.guess_entry(["readme.txt", "data.bin"]) == "readme.txt"
+def test_guess_entry_falls_back_to_first_safe_file():
+    assert compiler.guess_entry(["../escape.exe", "data.bin"]) == "data.bin"
+
+def test_validate_entry_rejects_traversal():
+    with pytest.raises(ValueError):
+        compiler.validate_entry("../outside.exe")
+    with pytest.raises(ValueError):
+        compiler.validate_entry("/outside.exe")
+    with pytest.raises(ValueError):
+        compiler.validate_entry("C:/outside.exe")
 
 def test_build_exe_embeds_zip(tmp_path, monkeypatch):
     template = tmp_path / "launcher_template.exe"
