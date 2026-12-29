@@ -8,34 +8,55 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Test and build Windows application
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
       - name: Configure MSVC
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Install dependencies
-        run: python -m pip install --upgrade pip pyinstaller pytest
-      - name: Test
-        run: pytest -q
-      - name: Build native launcher
+        run: python -m pip install -r requirements-dev.txt pyinstaller
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build native Windows launcher
         shell: cmd
-        run: cl /nologo /O2 /DUNICODE /D_UNICODE launcher.c /link /SUBSYSTEM:WINDOWS /OUT:launcher_template.exe
-      - name: Build compiler
+        run: cl /nologo /O2 /MT /DUNICODE /D_UNICODE launcher.c /link /SUBSYSTEM:WINDOWS shell32.lib user32.lib /OUT:launcher_template.exe
+
+      - name: Package Zip2Exe
         shell: pwsh
-        run: pyinstaller --noconfirm --clean --onefile --windowed compiler.py --name Zip2Exe --add-binary "launcher_template.exe;."
-      - name: Upload compiler
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Zip2Exe --version-file version_info.txt --add-binary "launcher_template.exe;." compiler.py
+          if (-not (Test-Path "dist/Zip2Exe.exe")) { throw "Zip2Exe.exe was not generated." }
+          if ((Get-Item "dist/Zip2Exe.exe").Length -lt 1000000) { throw "Zip2Exe.exe is unexpectedly small." }
+
+      - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
           name: Zip2Exe-Windows
           path: dist/Zip2Exe.exe
-      - name: Upload release asset
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Attach executable to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
