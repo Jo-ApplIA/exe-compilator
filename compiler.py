@@ -15,19 +15,35 @@ def zip_files(zip_path):
     with zipfile.ZipFile(zip_path) as zf:
         return [n for n in zf.namelist() if n and not n.endswith("/")]
 
+def validate_entry(entry):
+    normalized = entry.replace("\\", "/")
+    parts = [p for p in normalized.split("/") if p]
+    if not parts or normalized.startswith("/") or ":" in parts[0] or ".." in parts:
+        raise ValueError("Le fichier de démarrage doit rester dans le dossier du ZIP.")
+    return "/".join(parts)
+
 def guess_entry(names):
     for ext in (".exe", ".html", ".htm", ".bat", ".cmd", ".url"):
         for name in names:
-            if name.lower().endswith(ext):
-                return name
-    return names[0] if names else ""
+            try:
+                candidate = validate_entry(name)
+            except ValueError:
+                continue
+            if candidate.lower().endswith(ext):
+                return candidate
+    for name in names:
+        try:
+            return validate_entry(name)
+        except ValueError:
+            continue
+    return ""
 
 def build_exe(zip_path, output_path, entry):
     template = resource_path("launcher_template.exe")
     if not template.exists():
         raise FileNotFoundError("Le modèle launcher_template.exe est absent.")
-    entry_bytes = entry.replace("\\", "/").encode("utf-8")
-    if len(entry_bytes) == 0 or len(entry_bytes) > 32767:
+    entry_bytes = validate_entry(entry).encode("utf-8")
+    if len(entry_bytes) > 32767:
         raise ValueError("Le fichier de démarrage est trop long.")
     with open(template, "rb") as src:
         template_bytes = src.read()
@@ -90,11 +106,10 @@ class App(tk.Tk):
         try:
             if not self.zip_path.get():
                 raise ValueError("Choisis un fichier ZIP.")
-            if not self.entry.get():
-                raise ValueError("Indique le fichier à lancer.")
+            entry = validate_entry(self.entry.get())
             if not self.output.get():
                 raise ValueError("Indique le fichier EXE de sortie.")
-            build_exe(self.zip_path.get(), self.output.get(), self.entry.get())
+            build_exe(self.zip_path.get(), self.output.get(), entry)
             messagebox.showinfo("Zip2Exe", f"EXE créé :\n{self.output.get()}")
         except Exception as exc:
             messagebox.showerror("Compilation impossible", str(exc))
