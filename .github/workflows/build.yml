@@ -1,0 +1,40 @@
+name: Build Zip2Exe
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip pyinstaller pytest
+      - name: Test
+        run: pytest -q
+      - name: Build launcher
+        run: pyinstaller --noconfirm --clean --onefile --windowed launcher.py --name launcher_template
+      - name: Build compiler
+        shell: pwsh
+        run: |
+          Copy-Item "dist/launcher_template.exe" "launcher_template.exe"
+          pyinstaller --noconfirm --clean --onefile --windowed compiler.py --name Zip2Exe --add-binary "launcher_template.exe;."
+      - name: Upload compiler
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zip2Exe-Windows
+          path: dist/Zip2Exe.exe
+      - name: Upload release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Zip2Exe.exe
+          generate_release_notes: true
