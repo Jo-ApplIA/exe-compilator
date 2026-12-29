@@ -140,7 +140,12 @@ def guess_entry(names: list[str]) -> str:
                 continue
             if candidate.lower().endswith(extension):
                 return candidate
-    return names[0] if names else ""
+    for name in names:
+        try:
+            return validate_entry(name)
+        except ValueError:
+            continue
+    return ""
 
 
 def _same_path(first: Path, second: Path) -> bool:
