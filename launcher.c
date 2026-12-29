@@ -53,6 +53,20 @@ static unsigned char *find_marker(unsigned char *data, size_t size) {
     return NULL;
 }
 
+static int safe_entry(const wchar_t *entry) {
+    if (!entry || !entry[0] || entry[0] == L'\\' || entry[0] == L'/') return 0;
+    if (entry[1] == L':') return 0;
+    const wchar_t *p = entry;
+    while (*p) {
+        const wchar_t *start = p;
+        while (*p && *p != L'\\' && *p != L'/') p++;
+        size_t len = (size_t)(p - start);
+        if (len == 2 && start[0] == L'.' && start[1] == L'.') return 0;
+        if (*p) p++;
+    }
+    return 1;
+}
+
 static int write_all(HANDLE h, const unsigned char *data, size_t size) {
     while (size) {
         DWORD chunk = size > 1u << 20 ? 1u << 20 : (DWORD)size;
@@ -85,7 +99,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrev, PWSTR lpCmdLine, int n
     }
 
     wchar_t *entry = utf8_to_wide(data + header, entry_len);
-    if (!entry) { free(data); return fail(L"Point d'entrée invalide."); }
+    if (!entry || !safe_entry(entry)) {
+        free(entry); free(data); return fail(L"Point d'entrée invalide.");
+    }
     header += entry_len;
 
     if (size <= header || data[header] != 'P' || data[header + 1] != 'K') {
