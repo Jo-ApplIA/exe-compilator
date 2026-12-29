@@ -33,6 +33,20 @@ def test_metadata_is_valid(tmp_path, monkeypatch):
     compiler.build_exe(source, output, "main.exe")
     data = output.read_bytes()
     pos = data.rfind(compiler.MARKER) + len(compiler.MARKER)
-    length = int.from_bytes(data[pos:pos + 8], "little")
-    metadata = json.loads(data[pos + 8:pos + 8 + length])
-    assert metadata["entry"] == "main.exe"
+    length = int.from_bytes(data[pos:pos + 4], "little")
+    entry = data[pos + 4:pos + 4 + length].decode("utf-8")
+    assert entry == "main.exe"
+
+def test_entry_path_is_normalized(tmp_path, monkeypatch):
+    template = tmp_path / "launcher_template.exe"
+    template.write_bytes(b"MZ")
+    source = tmp_path / "app.zip"
+    with zipfile.ZipFile(source, "w") as zf:
+        zf.writestr("folder/app.exe", b"x")
+    monkeypatch.setattr(compiler, "resource_path", lambda name: template)
+    output = tmp_path / "out.exe"
+    compiler.build_exe(source, output, "folder\\app.exe")
+    data = output.read_bytes()
+    pos = data.rfind(compiler.MARKER) + len(compiler.MARKER)
+    length = int.from_bytes(data[pos:pos + 4], "little")
+    assert data[pos + 4:pos + 4 + length] == b"folder/app.exe"
