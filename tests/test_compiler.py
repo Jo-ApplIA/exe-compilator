@@ -14,7 +14,7 @@ def write_zip(path, files, compression=zipfile.ZIP_DEFLATED):
 
 
 def test_validate_entry_normalizes_separators():
-    assert compiler.validate_entry(r"folder\\app.exe") == "folder/app.exe"
+    assert compiler.validate_entry(r"folder\app.exe") == "folder/app.exe"
 
 
 @pytest.mark.parametrize(
@@ -95,7 +95,7 @@ def test_build_exe_streams_zip_and_embeds_entry(tmp_path, monkeypatch):
     monkeypatch.setattr(compiler, "resource_path", lambda name: template)
     output = tmp_path / "app-out.exe"
 
-    result = compiler.build_exe(source, output, r"folder\\app.exe")
+    result = compiler.build_exe(source, output, r"folder\app.exe")
 
     assert result == output
     data = output.read_bytes()
