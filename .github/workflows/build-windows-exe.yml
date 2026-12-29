@@ -24,11 +24,11 @@ jobs:
 
       - name: Build Zip2Exe
         shell: pwsh
-        run: .\\build.ps1
+        run: ./build.ps1
 
       - name: Verify executable
         shell: pwsh
-        run: |
+        run: ./build.ps1
           if (-not (Test-Path "dist/Zip2Exe.exe")) {
             throw "dist/Zip2Exe.exe introuvable."
           }
