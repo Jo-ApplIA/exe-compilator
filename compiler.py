@@ -13,7 +13,8 @@ from tkinter import filedialog, messagebox, ttk
 import unicodedata
 import zipfile
 
-MARKER = b"\n--ZIP2EXE-PAYLOAD-V2--\n"
+MARKER = b"\n--ZIP2EXE-PAYLOAD-V3--\n"
+FOOTER = b"\n--ZIP2EXE-FOOTER-V3--\n"
 COPY_BUFFER_SIZE = 1024 * 1024
 MAX_FILES = 50_000
 MAX_ENTRY_SIZE = 2 * 1024**3
@@ -196,8 +197,14 @@ def build_exe(zip_path: str | os.PathLike, output_path: str | os.PathLike, entry
             destination.write(MARKER)
             destination.write(struct.pack("<I", len(entry_bytes)))
             destination.write(entry_bytes)
+            zip_size = source.stat().st_size
             with source.open("rb") as source_zip:
                 shutil.copyfileobj(source_zip, destination, COPY_BUFFER_SIZE)
+                if source_zip.tell() != zip_size:
+                    raise OSError("Le ZIP a été modifié pendant la compilation.")
+            payload_size = len(MARKER) + 4 + len(entry_bytes) + zip_size
+            destination.write(FOOTER)
+            destination.write(struct.pack("<Q", payload_size))
             destination.flush()
             os.fsync(destination.fileno())
         os.replace(temp_name, output)
