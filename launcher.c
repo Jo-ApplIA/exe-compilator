@@ -11,6 +11,7 @@
 
 static const unsigned char PAYLOAD_MARKER[] = "\n--ZIP2EXE-PAYLOAD-V2--\n";
 static const size_t PAYLOAD_MARKER_LEN = sizeof(PAYLOAD_MARKER) - 1;
+static const size_t PAYLOAD_FOOTER_LEN = sizeof(PAYLOAD_FOOTER) - 1;
 static const char EXTRACT_SCRIPT[] =
     "param([Parameter(Mandatory=$true)][string]$ArchivePath, [Parameter(Mandatory=$true)][string]$DestinationPath)\r\n"
     "$ErrorActionPreference = 'Stop'\r\n"
@@ -79,17 +80,6 @@ static int map_self(unsigned char **view, size_t *view_size, HANDLE *file, HANDL
         return 0;
     }
     return 1;
-}
-
-static const unsigned char *find_marker(const unsigned char *data, size_t size) {
-    if (size < PAYLOAD_MARKER_LEN) return NULL;
-    size_t index = size - PAYLOAD_MARKER_LEN;
-    for (;;) {
-        if (memcmp(data + index, PAYLOAD_MARKER, PAYLOAD_MARKER_LEN) == 0) return data + index;
-        if (index == 0) break;
-        --index;
-    }
-    return NULL;
 }
 
 static wchar_t *utf8_to_wide(const unsigned char *data, DWORD length) {
@@ -202,16 +192,42 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         return show_error(L"Impossible de lire le fichier EXE.");
     }
 
-    const unsigned char *marker = find_marker(image, image_size);
-    if (!marker) {
+    const size_t footer_size = PAYLOAD_FOOTER_LEN + sizeof(uint64_t);
+    if (image_size < footer_size) {
         UnmapViewOfFile(image);
         CloseHandle(image_mapping);
         CloseHandle(image_file);
-        return show_error(L"Le contenu ZIP est introuvable dans cet EXE.");
+        return show_error(L"Signature de fin du contenu introuvable.");
     }
 
-    size_t offset = (size_t)(marker - image) + PAYLOAD_MARKER_LEN;
-    if (image_size < offset + sizeof(uint32_t)) {
+    const size_t footer_offset = image_size - footer_size;
+    if (memcmp(image + footer_offset, PAYLOAD_FOOTER, PAYLOAD_FOOTER_LEN) != 0) {
+        UnmapViewOfFile(image);
+        CloseHandle(image_mapping);
+        CloseHandle(image_file);
+        return show_error(L"Le contenu ZIP de cet EXE est invalide.");
+    }
+
+    uint64_t payload_length = 0;
+    memcpy(&payload_length, image + footer_offset + PAYLOAD_FOOTER_LEN, sizeof(payload_length));
+    if (payload_length > (uint64_t)SIZE_MAX || payload_length > (uint64_t)footer_offset) {
+        UnmapViewOfFile(image);
+        CloseHandle(image_mapping);
+        CloseHandle(image_file);
+        return show_error(L"Taille du contenu embarque invalide.");
+    }
+
+    const size_t payload_start = footer_offset - (size_t)payload_length;
+    if (payload_length < PAYLOAD_MARKER_LEN + sizeof(uint32_t) ||
+        memcmp(image + payload_start, PAYLOAD_MARKER, PAYLOAD_MARKER_LEN) != 0) {
+        UnmapViewOfFile(image);
+        CloseHandle(image_mapping);
+        CloseHandle(image_file);
+        return show_error(L"Signature du contenu embarque invalide.");
+    }
+
+    size_t offset = payload_start + PAYLOAD_MARKER_LEN;
+    if (footer_offset - offset < sizeof(uint32_t)) {
         UnmapViewOfFile(image);
         CloseHandle(image_mapping);
         CloseHandle(image_file);
@@ -221,7 +237,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     uint32_t entry_length = 0;
     memcpy(&entry_length, image + offset, sizeof(entry_length));
     offset += sizeof(entry_length);
-    if (!entry_length || entry_length > 32767 || image_size < offset + entry_length + 22) {
+    if (!entry_length || entry_length > 32767 ||
+        entry_length > footer_offset - offset ||
+        footer_offset - offset - entry_length < 22) {
         UnmapViewOfFile(image);
         CloseHandle(image_mapping);
         CloseHandle(image_file);
@@ -238,7 +256,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     }
     offset += entry_length;
 
-    if (image[offset] != 'P' || image[offset + 1] != 'K') {
+    const size_t zip_length = footer_offset - offset;
+    if (zip_length < 22 || image[offset] != 'P' || image[offset + 1] != 'K') {
         free(entry);
         UnmapViewOfFile(image);
         CloseHandle(image_mapping);
@@ -273,7 +292,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     }
 
     HANDLE zip_handle = CreateFileW(zip_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
-    if (zip_handle == INVALID_HANDLE_VALUE || !write_all(zip_handle, image + offset, image_size - offset)) {
+    if (zip_handle == INVALID_HANDLE_VALUE || !write_all(zip_handle, image + offset, zip_length)) {
         if (zip_handle != INVALID_HANDLE_VALUE) CloseHandle(zip_handle);
         free(entry);
         UnmapViewOfFile(image);
