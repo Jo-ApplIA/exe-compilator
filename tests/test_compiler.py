@@ -80,7 +80,7 @@ def test_inspect_zip_rejects_unsupported_compression(tmp_path):
 
 def test_inspect_zip_detects_crc_corruption(tmp_path):
     source = tmp_path / "damaged.zip"
-    write_zip(source, {"app.exe": b"PAYLOAD-CHECK"})
+    write_zip(source, {"app.exe": b"PAYLOAD-CHECK"}, compression=zipfile.ZIP_STORED)
     raw = source.read_bytes()
     source.write_bytes(raw.replace(b"PAYLOAD-CHECK", b"PAYLOAD-CHUCK"))
     with pytest.raises(ValueError, match="CRC"):
