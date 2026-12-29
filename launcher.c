@@ -9,7 +9,8 @@
 #include <string.h>
 #include <wchar.h>
 
-static const unsigned char PAYLOAD_MARKER[] = "\n--ZIP2EXE-PAYLOAD-V2--\n";
+static const unsigned char PAYLOAD_MARKER[] = "\n--ZIP2EXE-PAYLOAD-V3--\n";
+static const unsigned char PAYLOAD_FOOTER[] = "\n--ZIP2EXE-FOOTER-V3--\n";
 static const size_t PAYLOAD_MARKER_LEN = sizeof(PAYLOAD_MARKER) - 1;
 static const size_t PAYLOAD_FOOTER_LEN = sizeof(PAYLOAD_FOOTER) - 1;
 static const char EXTRACT_SCRIPT[] =
