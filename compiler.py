@@ -1,4 +1,3 @@
-import json
 import struct
 import sys
 import tkinter as tk
@@ -6,7 +5,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 import zipfile
 
-MARKER = b"\n--ZIP2EXE-PAYLOAD-V1--\n"
+MARKER = b"\n--ZIP2EXE-PAYLOAD-V2--\n"
 
 def resource_path(name):
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -27,11 +26,9 @@ def build_exe(zip_path, output_path, entry):
     template = resource_path("launcher_template.exe")
     if not template.exists():
         raise FileNotFoundError("Le modèle launcher_template.exe est absent.")
-    metadata = json.dumps(
-        {"entry": entry, "format": "zip2exe", "version": 1},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
+    entry_bytes = entry.replace("\\", "/").encode("utf-8")
+    if len(entry_bytes) == 0 or len(entry_bytes) > 32767:
+        raise ValueError("Le fichier de démarrage est trop long.")
     with open(template, "rb") as src:
         template_bytes = src.read()
     with open(zip_path, "rb") as src:
@@ -41,8 +38,8 @@ def build_exe(zip_path, output_path, entry):
     with open(output_path, "wb") as dst:
         dst.write(template_bytes)
         dst.write(MARKER)
-        dst.write(struct.pack("<Q", len(metadata)))
-        dst.write(metadata)
+        dst.write(struct.pack("<I", len(entry_bytes)))
+        dst.write(entry_bytes)
         dst.write(zip_bytes)
 
 class App(tk.Tk):
