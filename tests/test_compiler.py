@@ -116,7 +116,7 @@ def test_footer_finds_payload_when_zip_contains_marker(tmp_path, monkeypatch):
     template = tmp_path / "launcher_template.exe"
     template.write_bytes(b"MZ-TEST")
     source = tmp_path / "marker.zip"
-    write_zip(source, {"app.exe": b"before" + compiler.MARKER + b"after"})
+    write_zip(source, {"app.exe": b"before" + compiler.MARKER + b"after"}, compression=zipfile.ZIP_STORED)
     monkeypatch.setattr(compiler, "resource_path", lambda name: template)
     output = tmp_path / "marker.exe"
 
